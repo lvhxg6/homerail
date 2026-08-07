@@ -187,11 +187,23 @@ function workspaceForEvent(
       return binding.record_manager_started();
     case "manager.progress":
       return binding.record_manager_progress(event.text);
+    case "manager.answer":
+      return binding.record_manager_answer(event.text);
     case "manager.turn.completed":
       return binding.record_manager_completed(event.status);
     case "session.error":
       return binding.record_error(event.message);
+    case "session.started":
+    case "session.sdp":
+    case "transcript.delta":
+    case "handoff":
+    case "manager.tool":
+    case "session.closed":
+      // Intentionally not persisted to the workspace: transport-level or
+      // ephemeral events with no durable conversation/progress representation.
+      return undefined;
     default:
+      console.warn(`codex-live-voice-server: unhandled runtime event type: ${(event as { type: string }).type}`);
       return undefined;
   }
 }

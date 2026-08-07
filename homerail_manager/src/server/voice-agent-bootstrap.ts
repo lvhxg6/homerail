@@ -1852,6 +1852,7 @@ export interface CodexLiveVoiceBinding {
   record_transcript: (role: string, text: string) => Record<string, unknown>;
   record_manager_started: () => Record<string, unknown>;
   record_manager_progress: (text: string) => Record<string, unknown>;
+  record_manager_answer: (text: string) => Record<string, unknown>;
   record_manager_completed: (status?: string) => Record<string, unknown>;
   record_error: (message: string) => Record<string, unknown>;
   flush_tool_state: () => Record<string, unknown>;
@@ -2139,6 +2140,17 @@ export async function createCodexLiveVoiceBinding(input: {
           short_text: shortText(value, 80),
           updated_at: now(),
         };
+      }
+      return saveCurrent(next);
+    },
+    record_manager_answer: (text: string) => {
+      const next = currentWorkspace();
+      const value = text.trim();
+      if (value) {
+        const last = next.conversation.at(-1);
+        if (!(last?.channel === "final" && last.text.trim() === value)) {
+          appendConversation(next, "assistant", value, "final", "message");
+        }
       }
       return saveCurrent(next);
     },

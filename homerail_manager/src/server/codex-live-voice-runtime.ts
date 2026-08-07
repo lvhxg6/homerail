@@ -19,6 +19,7 @@ export type CodexLiveVoiceRuntimeEvent =
   | { type: "handoff" }
   | { type: "manager.turn.started"; turn_id?: string }
   | { type: "manager.progress"; text: string }
+  | { type: "manager.answer"; text: string }
   | { type: "manager.turn.completed"; status?: string }
   | { type: "manager.tool"; name: string; status: "started" | "completed" | "failed" }
   | { type: "session.error"; message: string; recoverable: false }
@@ -405,8 +406,13 @@ export class CodexLiveVoiceRuntime {
             ? root.text
             : (this.agentMessageDeltas.get(itemId) ?? []).join("");
           this.agentMessageDeltas.delete(itemId);
-          if (root.phase === "commentary" && text.trim()) {
-            this.options.onEvent({ type: "manager.progress", text: text.trim() });
+          const trimmed = text.trim();
+          if (trimmed) {
+            if (root.phase === "commentary") {
+              this.options.onEvent({ type: "manager.progress", text: trimmed });
+            } else {
+              this.options.onEvent({ type: "manager.answer", text: trimmed });
+            }
           }
         }
         break;
@@ -486,6 +492,10 @@ export class CodexLiveVoiceRuntime {
         success: false,
       });
       return;
+    }
+    if (name === "finish") {
+      const finalText = typeof args.text === "string" ? args.text.trim() : "";
+      if (finalText) this.options.onEvent({ type: "manager.answer", text: finalText });
     }
     this.options.onEvent({ type: "manager.tool", name, status: "started" });
     try {

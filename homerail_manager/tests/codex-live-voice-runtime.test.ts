@@ -283,4 +283,92 @@ describe("CodexLiveVoiceRuntime", () => {
     });
     expect(events.some(event => event.type === "handoff")).toBe(false);
   });
+
+  it("emits manager.answer for non-commentary agentMessage completions and manager.progress for commentary", async () => {
+    const fake = new FakeCodexClient();
+    const events: CodexLiveVoiceRuntimeEvent[] = [];
+    const runtime = new CodexLiveVoiceRuntime({
+      sessionId: "voice-session-final-answer",
+      cwd: "/workspace",
+      model: "gpt-5.6",
+      systemPrompt: "trusted instructions",
+      tools: [],
+      clientFactory: () => fake as unknown as CodexAppServerClient,
+      onEvent: event => events.push(event),
+    });
+    await runtime.start("offer-sdp");
+
+    fake.listener?.({
+      jsonrpc: "2.0",
+      method: "item/completed",
+      params: {
+        item: { type: "agentMessage", id: "item-commentary", phase: "commentary", text: "thinking out loud" },
+      },
+    });
+    fake.listener?.({
+      jsonrpc: "2.0",
+      method: "item/completed",
+      params: {
+        item: { type: "agentMessage", id: "item-final", phase: "final_answer", text: "2026 世界杯冠军是西班牙队" },
+      },
+    });
+    fake.listener?.({
+      jsonrpc: "2.0",
+      method: "item/completed",
+      params: {
+        item: { type: "agentMessage", id: "item-legacy", text: "legacy no-phase final answer" },
+      },
+    });
+    await vi.waitFor(() => {
+      expect(events.filter(event => event.type === "manager.answer")).toHaveLength(2);
+    });
+
+    expect(events).toContainEqual({ type: "manager.progress", text: "thinking out loud" });
+    expect(events).toContainEqual({ type: "manager.answer", text: "2026 世界杯冠军是西班牙队" });
+    expect(events).toContainEqual({ type: "manager.answer", text: "legacy no-phase final answer" });
+    await runtime.stop();
+  });
+
+  it("emits manager.answer with the finish tool's text alongside the manager.tool lifecycle events", async () => {
+    const fake = new FakeCodexClient();
+    const events: CodexLiveVoiceRuntimeEvent[] = [];
+    const runtime = new CodexLiveVoiceRuntime({
+      sessionId: "voice-session-finish-tool",
+      cwd: "/workspace",
+      model: "gpt-5.6",
+      systemPrompt: "trusted instructions",
+      tools: [{
+        name: "finish",
+        description: "Finish the Manager Agent turn with a concise user-facing summary.",
+        input_schema: { type: "object" },
+        handler: async () => ({ content: [{ type: "text" as const, text: "finished" }] }),
+      }],
+      clientFactory: () => fake as unknown as CodexAppServerClient,
+      onEvent: event => events.push(event),
+    });
+    await runtime.start("offer-sdp");
+
+    fake.listener?.({
+      jsonrpc: "2.0",
+      id: 7,
+      method: "item/tool/call",
+      params: {
+        tool: "finish",
+        callId: "call-finish",
+        arguments: { text: "查到了：2026 年男足世界杯冠军是西班牙队" },
+      },
+    });
+    await vi.waitFor(() => expect(fake.responses).toHaveLength(1));
+
+    expect(events).toContainEqual({
+      type: "manager.answer",
+      text: "查到了：2026 年男足世界杯冠军是西班牙队",
+    });
+    const toolEvents = events.filter(event => event.type === "manager.tool");
+    expect(toolEvents).toEqual([
+      { type: "manager.tool", name: "finish", status: "started" },
+      { type: "manager.tool", name: "finish", status: "completed" },
+    ]);
+    await runtime.stop();
+  });
 });
