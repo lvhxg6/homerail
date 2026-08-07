@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "prestart": "npm run build",
     "start": "node dist/index.js",
-    "dev": "tsx src/index.ts",
+    "dev": "HOMERAIL_MANAGER_ADMIN_ORIGINS=\"${HOMERAIL_MANAGER_ADMIN_ORIGINS:-http://localhost:19192,http://127.0.0.1:19192}\" tsx src/index.ts",
     "widget": "tsx src/cli/widget.ts",
     "audit": "npm audit --audit-level=high"
   },

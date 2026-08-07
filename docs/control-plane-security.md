@@ -54,3 +54,14 @@ For a private certificate authority, configure Node.js trust with `NODE_EXTRA_CA
 `HOMERAIL_ALLOW_INSECURE_REMOTE_WS=1` is an explicit compatibility escape hatch for an isolated trusted network. It affects only the client-side transport check; Manager authentication is still required. Do not use it on public, shared, or untrusted networks.
 
 This policy covers Worker and Node control-plane sockets. Browser events and voice WebSockets have separate trust boundaries and are not granted Worker or Node privileges.
+
+## Browser-origin trust for mutation APIs
+
+Mutation requests (`POST`/`PUT`/`PATCH`/`DELETE` under `/api`) go through a separate origin-trust check, independent of the WebSocket policy above. Manager strips the wildcard `Access-Control-Allow-Origin` header for these requests and only allows them from:
+
+- A loopback request carrying `Sec-Fetch-Site: same-origin` (the same-origin dev/production proxy setup), or
+- An `Origin` listed in `HOMERAIL_MANAGER_ADMIN_ORIGINS` (a comma-separated allowlist).
+
+A browser calling Manager cross-origin (e.g. the agent-ui dev server on a different port, without a proxy) must have its origin added to `HOMERAIL_MANAGER_ADMIN_ORIGINS`, or every mutation request — including voice session ticket issuance — is rejected with `403 Manager mutation Origin is not trusted` and no CORS header, which browsers surface as a generic network error rather than the actual HTTP status.
+
+`npm run dev` in `homerail_manager` defaults `HOMERAIL_MANAGER_ADMIN_ORIGINS` to `http://localhost:19192,http://127.0.0.1:19192` (the default agent-ui dev origin). Override it if agent-ui runs on a different host/port.
